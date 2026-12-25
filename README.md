@@ -163,13 +163,14 @@ Smart-Agro-Farm/
 
 
 <img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/f51745ec-5e64-4a4b-b25f-618bad0e768e" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/a04896f1-f1de-46fe-ac0e-b5638e09c290" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/3124f08b-8827-47c1-9e5c-9861c296c2a0" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/7af32a26-bc76-4050-8786-a4168e4617f0" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/57e721bb-91c6-4423-a9a6-f5fe3b7b909c" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/ea7934f8-6bae-44de-bee2-45f00c78f9ef" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/e184521f-f1f1-4bd8-8491-c7c3e72b4f08" />
-<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/64359948-1103-402b-83af-c2774805b2f2" />
+<img width="1212" height="772" alt="Screenshot 2026-12-26 005523" src="https://github.com/user-attachments/assets/1690e272-06e3-4e2f-8c5b-4dfddeeb09e3" />
+<img width="1886" height="942" alt="Screenshot 2026-12-26 005055" src="https://github.com/user-attachments/assets/44596305-1bbf-484b-aa0b-12f6d456a875" />
+<img width="1125" height="636" alt="Screenshot 2026-12-26 005028" src="https://github.com/user-attachments/assets/1216f1e5-8532-4a39-ab96-489b79c2afad" />
+<img width="1462" height="606" alt="Screenshot 2026-12-26 004947" src="https://github.com/user-attachments/assets/e7756412-ddc2-4b1c-9791-075723253122" />
+<img width="1170" height="475" alt="Screenshot 2026-12-26 005749" src="https://github.com/user-attachments/assets/ede66b8f-d958-411b-9933-66758fda5f1f" />
+<img width="1176" height="545" alt="Screenshot 2026-12-26 005659" src="https://github.com/user-attachments/assets/420b5d69-311a-4ffe-a71d-2247cc025671" />
+<img width="1242" height="821" alt="Screenshot 2026-12-26 005633" src="https://github.com/user-attachments/assets/be24c2c5-8da2-4f39-b5d2-bd5e1cbde7da" />
+<img width="1165" height="797" alt="Screenshot 2026-12-26 005602" src="https://github.com/user-attachments/assets/ad4e5e57-f3cc-428a-a86f-599008788dbc" />
 
 
 
