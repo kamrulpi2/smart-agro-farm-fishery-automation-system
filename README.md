@@ -1,6 +1,8 @@
 🌱 Smart Agro Farm (ESP32 + FreeRTOS + Firebase)
 
 Link:https://smartagrof.netlify.app/
+<img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/19044c59-10e8-4045-8108-7745f3ee3cec" />
+
 
 An IoT-based Smart Agro Farm monitoring and automation system built on the ESP32 DevKit V1 using FreeRTOS, an animated 0.96" SSD1306 OLED display, Firebase Realtime Database, and a responsive 3D web dashboard (index.html).
 
