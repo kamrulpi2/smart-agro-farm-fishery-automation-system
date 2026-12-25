@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Agro Farm</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{color-scheme:dark;--ink:#fff;--mute:#d5e4ec;--glass:rgba(8,22,35,.48);--line:rgba(255,255,255,.2);--a:#ffd23f;--b:#3ee6a8;--alert:#ff3b4e}
+*{box-sizing:border-box;margin:0;padding:0}
+body{color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;min-height:100vh;background:#0b1c2c;overflow-x:hidden}
+h1,h2,h3{font-family:'Baloo 2',system-ui,sans-serif;line-height:1.2}
+h1{font-size:clamp(28px,5vw,44px);margin-bottom:14px;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+h2{font-size:23px;margin:30px 0 12px}
+.bg{position:fixed;inset:0;z-index:-2;opacity:0;transition:opacity .9s}
+.bg.on{opacity:1}
+#bg-home{background:linear-gradient(150deg,#2b1a6b,#0a6c8f 50%,#14804a)}
+#bg-plant{background:linear-gradient(150deg,#063b2b,#14804a 55%,#6b8f12)}
+#bg-fish{background:linear-gradient(170deg,#0a86b0,#08437a 55%,#05163d)}
+#bg-farm{background:linear-gradient(150deg,#8a2f12,#a85a0a 50%,#4d5c10)}
+#bg-team{background:linear-gradient(150deg,#3b0f70,#8c2981 55%,#c2455a)}
+.orb{position:fixed;z-index:-1;border-radius:50%;filter:blur(50px);opacity:.35;animation:float 14s ease-in-out infinite alternate;pointer-events:none}
+@keyframes float{to{transform:translate(60px,-80px) scale(1.25)}}
+header{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 20px;background:var(--glass);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.brand{font:800 23px 'Baloo 2',sans-serif;margin-right:auto}
+nav{display:flex;gap:6px}
+nav a{color:var(--mute);text-decoration:none;padding:6px 14px;border-radius:30px;font-weight:800;transition:.25s}
+nav a:hover{background:rgba(255,255,255,.12);transform:translateY(-2px)}
+nav a.on{background:linear-gradient(135deg,var(--a),#ff8a3d);color:#2a1600}
+#status{font-weight:800;font-size:14px}
+#status::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffb020;margin-right:7px;box-shadow:0 0 10px currentColor}
+#status.ok::before{background:var(--b)}#status.bad::before{background:var(--alert)}
+button{font:800 15px Nunito,sans-serif;padding:11px 18px;border:0;border-radius:14px;cursor:pointer;color:#06251a;background:linear-gradient(180deg,#8dffd2,#2ed596);box-shadow:0 5px 0 #127a55,0 10px 18px rgba(0,0,0,.3);margin:6px 10px 6px 0;transition:transform .1s,box-shadow .1s}
+button:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 #127a55}
+button.active{background:linear-gradient(180deg,#ffe27a,#ffac1f);box-shadow:0 5px 0 #a86500,0 0 24px #ffc53d}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+#soundBtn{margin:0;min-width:136px}
+#soundBtn[aria-pressed="false"]{background:#5b6b7a;color:#fff;box-shadow:0 5px 0 #36424d}
+main{max-width:1140px;margin:auto;padding:22px 18px 60px}
+section{display:none}
+section.on{display:block;animation:enter .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes enter{from{opacity:0;transform:perspective(900px) rotateX(9deg) translateY(30px)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px}
+.box{background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:16px;backdrop-filter:blur(12px);box-shadow:0 18px 40px rgba(0,0,0,.28)}
+.stage{position:relative;height:400px;padding:0;overflow:hidden;background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.28),rgba(8,22,35,.4) 70%)}
+.stage canvas{width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+.stage small{position:absolute;left:14px;bottom:8px;color:var(--mute);pointer-events:none}
+.stage .fallback{display:grid;place-items:center;height:100%;font-size:90px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:18px}
+.tile{background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:14px 8px;text-align:center;transform-style:preserve-3d;transition:transform .15s;box-shadow:0 14px 28px rgba(0,0,0,.28)}
+.ring{width:92px;height:92px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.14) 0);transform:translateZ(30px)}
+.ring i{width:72px;height:72px;border-radius:50%;background:#0d2234;display:grid;place-items:center;font-style:normal;font-size:30px}
+.tile b{display:block;font:800 22px 'Baloo 2',sans-serif}
+.tile span{font-size:13px;color:var(--mute)}
+.thresh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:10px}
+.thresh-grid label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);font-weight:700;gap:5px}
+.thresh-grid input,.thresh-grid select{background:#0b1f30;color:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:700 15px Nunito,sans-serif}
+canvas.chart{max-height:260px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:7px;text-align:left;white-space:nowrap}
+.sdg span{display:inline-block;border-left:8px solid;background:var(--glass);border-radius:10px;padding:8px 14px;margin:5px 8px 5px 0}
+.alert{display:none;background:var(--alert);border-radius:18px;padding:14px 18px;margin-bottom:16px;font-weight:800;animation:pulse .7s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 40px var(--alert);transform:scale(1.015)}}
+body.danger::after{content:"";position:fixed;inset:0;z-index:15;pointer-events:none;box-shadow:inset 0 0 90px 20px var(--alert);animation:blink .6s infinite alternate}
+@keyframes blink{to{opacity:.15}}
+#gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;text-align:center;padding:20px;background:linear-gradient(150deg,#2b1a6b,#0a6c8f 50%,#14804a)}
+#gate .logo{font-size:84px;display:inline-block;animation:turn 4s linear infinite}
+@keyframes turn{to{transform:rotateY(360deg)}}
+.avatar{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font:800 28px 'Baloo 2',sans-serif;background:linear-gradient(135deg,var(--a),#ff5f8f);color:#2a0a20;margin-bottom:10px;box-shadow:0 10px 20px rgba(0,0,0,.35)}
+.member a{color:var(--a);word-break:break-all}
+@media (max-width:700px){header{position:static}nav{width:100%;justify-content:space-between}nav a{padding:5px 9px}.stage{height:300px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg on" id="bg-home"></div><div class="bg" id="bg-plant"></div><div class="bg" id="bg-fish"></div><div class="bg" id="bg-farm"></div><div class="bg" id="bg-team"></div>
+<div class="orb" style="width:260px;height:260px;background:#ffd23f;top:12%;left:-60px"></div>
+<div class="orb" style="width:320px;height:320px;background:#3ee6a8;bottom:-80px;right:-60px;animation-duration:19s"></div>
+
+<div id="gate" role="dialog" aria-label="Welcome">
+  <div>
+    <div class="logo">🌾smart agro farm & fishery automation system</div>
+    <h1>Smart Agro Farm</h1>
+    <p style="margin-bottom:16px">Tap a button to enter. The temperature and gas alarm stays on in both.</p>
+    <button id="enterOn">🔊 Enter with sound</button><button id="enterOff">🔇 Enter quietly</button>
+  </div>
+</div>
+
+<header>
+  <span class="brand">🌱 smart agro farm & fishery automation system</span>
+  <nav><a href="#home">Home</a><a href="#plant">Plant</a><a href="#fish">Fish</a><a href="#farm">Farm</a><a href="#team">Team</a></nav>
+  <span id="status">Connecting…</span>
+  <button id="soundBtn" aria-pressed="false">🔇 Sound off</button>
+</header>
+
+<main>
+<div class="alert" id="alert" role="alert"></div>
+
+<section id="home">
+  <h1>Farm overview</h1>
+  <div class="box stage" data-scene="home"><small>Drag to turn the farm</small></div>
+  <div class="tiles" id="allRows"></div>
+
+  <h2>Relay control (Pump &amp; Fan)</h2>
+  <div class="box"><div class="controls"></div><button id="test">🚨 Test alarm</button></div>
+
+  <h2>Auto Thresholds (Live ESP32 Settings)</h2>
+  <div class="box">
+    <div class="thresh-grid">
+      <label>Pump Mode (Relay 1)
+        <select id="t_pumpMode">
+          <option value="0">Water Level (GPIO27)</option>
+          <option value="1">Soil Moisture (GPIO34)</option>
+        </select>
+      </label>
+      <label>Water ON ≤ (%)<input id="t_pumpOnLevel" type="number" min="0" max="100" value="40"></label>
+      <label>Water OFF ≥ (%)<input id="t_pumpOffLevel" type="number" min="0" max="100" value="80"></label>
+      <label>Soil ON ≤ (%)<input id="t_soilStart" type="number" min="0" max="100" value="30"></label>
+      <label>Soil OFF ≥ (%)<input id="t_soilStop" type="number" min="0" max="100" value="65"></label>
+      <label>Fan ON &gt; (°C)<input id="t_tempFanOn" type="number" step="0.5" value="26"></label>
+      <label>Fan OFF &lt; (°C)<input id="t_tempFanOff" type="number" step="0.5" value="25"></label>
+      <label>Gas High Alert (raw)<input id="t_gasHighRaw" type="number" min="100" max="4095" value="2000"></label>
+      <label>Gas Safe Reset (raw)<input id="t_gasSafeRaw" type="number" min="0" max="4095" value="1800"></label>
+    </div>
+    <button id="saveThresh">💾 Save thresholds to ESP32</button>
+    <span id="threshMsg" style="font-size:13px;color:var(--b)"></span>
+  </div>
+
+  <h2>Live graphs</h2>
+  <div class="grid">
+    <div class="box"><canvas class="chart" id="cTemp"></canvas></div>
+    <div class="box"><canvas class="chart" id="cLevel"></canvas></div>
+    <div class="box"><canvas class="chart" id="cGas"></canvas></div>
+    <div class="box"><canvas class="chart" id="cNow"></canvas></div>
+  </div>
+  <h2>Data log</h2>
+  <button id="save">⬇ Download CSV</button><button id="clear">🗑 Clear log</button> <span id="count"></span>
+  <div class="box scroll"><table id="log"></table></div>
+  <h2>Problems we work on</h2>
+  <p class="sdg">
+    <span style="border-color:#dda63a">SDG 2, Zero hunger: healthier crops, fish and poultry</span>
+    <span style="border-color:#26bde2">SDG 6, Clean water: pump only when needed</span>
+    <span style="border-color:#fd6925">SDG 9, Innovation: low-cost IoT for farms</span>
+    <span style="border-color:#bf8b2e">SDG 12, Responsible use: less wasted water and power</span>
+  </p>
+</section>
+
+<section id="plant">
+  <h1>🌳 Plant bed and tree</h1>
+  <div class="box stage" data-scene="plant"><small>Drag to turn</small></div>
+  <div class="tiles" id="plantRows"></div>
+  <div class="controls" data-only="pump"></div>
+</section>
+
+<section id="fish">
+  <h1>🐠 Fish tank</h1>
+  <div class="box stage" data-scene="fish"><small>Drag to turn</small></div>
+  <div class="tiles" id="fishRows"></div>
+  <div class="controls" data-only="pump"></div>
+</section>
+
+<section id="farm">
+  <h1>🐔 Poultry house</h1>
+  <div class="box stage" data-scene="farm"><small>Drag to turn</small></div>
+  <div class="tiles" id="farmRows"></div>
+  <div class="controls" data-only="fan"></div>
+</section>
+
+<section id="team">
+  <h1>Our team</h1>
+  <div class="grid" id="members"></div>
+</section>
+</main>
+
+<script>
+// ===== CHANGE HERE =====
+const FB = "https://iotlabfinal-271f9-default-rtdb.firebaseio.com/smartAgroFarm";
+const TEAM = [
+  ["Member One", "Team leader and hardware", "member1@example.com"],
+  ["Member Two", "ESP32 programming", "member2@example.com"],
+  ["Member Three", "Web and Firebase", "member3@example.com"],
+  ["Member Four", "Research and documentation", "member4@example.com"]
+];
+// =======================
+
+const $ = id => document.getElementById(id);
+const FIELDS = {
+  soil:["Soil moisture","%","🌱",100,"#7dff6b"],
+  airTemp:["Air temperature","°C","🌡️",50,"#ff8a3d"],
+  humidity:["Humidity","%","💧",100,"#b89cff"],
+  gas:["Gas (MQ135 raw)","","💨",4095,"#ffd23f"],
+  waterTemp:["Water temperature","°C","🌊",50,"#3ecbff"],
+  waterLevel:["Water level","%","🪣",100,"#4d8dff"],
+  pump:["Water pump","","🚰",1,"#3ee6a8"],
+  fan:["Fan","","🌀",1,"#ff6fae"]
+};
+const KEYS = Object.keys(FIELDS);
+let data = {}, control = {auto:true, pump:false, fan:false}, rows = [], lastTs = null, lastSig = "", online = false, page = "home";
+let threshLoaded = false;
+const store = {get:k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set:(k,v) => { try { localStorage.setItem(k,v); } catch (e) {} }};
+try { rows = JSON.parse(store.get("agroLog")) || []; } catch (e) {}
+const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// ===== SOUND =====
+const snd = (() => {
+  let ac, amb, alm, noise, beds = {}, on = false, alarms = {gas:false, temp:false}, nextAlarm = 0, testUntil = 0;
+  const rnd = (a,b) => a + Math.random() * (b - a);
+  function start() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!ac) {
+      ac = new AC();
+      amb = ac.createGain(); amb.gain.value = 0; amb.connect(ac.destination);
+      alm = ac.createGain(); alm.gain.value = 0.9; alm.connect(ac.destination);
+      noise = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
+      const d = noise.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < d.length; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 2.5 + (Math.random() * 2 - 1) * 0.12; }
+      beds.water = bed("lowpass", 650, 0.7, 0.6, 250);
+      beds.wind = bed("bandpass", 900, 0.6, 0.13, 500);
+      beds.fan = bed("lowpass", 220, 1, 13, 60);
+      beds.pump = bed("bandpass", 320, 4, 7, 90);
+      setInterval(tick, 200);
+      mix();
+    }
+    if (ac.state !== "running") ac.resume();
+  }
+  function bed(type, freq, q, speed, depth) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
+    s.buffer = noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
+    l.frequency.value = speed; lg.gain.value = depth; l.connect(lg); lg.connect(f.frequency);
+    s.connect(f); f.connect(g); g.connect(amb); s.start(0, rnd(0,2)); l.start();
+    return g;
+  }
+  function tone(out, t, f1, f2, dur, vol, type = "sine", filter) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (filter) { const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = filter; f.Q.value = 3; o.connect(f); f.connect(g); } else o.connect(g);
+    g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  const FX = {
+    bubble(t) { for (let i = 0; i < 4; i++) { const f = rnd(280,700); tone(amb, t + i * rnd(.06,.13), f, f * 2.2, .09, .12); } },
+    splash(t) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; f.type = "highpass"; f.frequency.value = 1300;
+      g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); s.connect(f); f.connect(g); g.connect(amb); s.start(t, rnd(0,2), .4); },
+    bird(t) { const f = rnd(2200,3400); for (let i = 0; i < 4; i++) tone(amb, t + i * .11, f, f * rnd(1.15,1.5), .08, .09); },
+    hen(t) { for (let i = 0; i < 3; i++) tone(amb, t + i * .17, rnd(480,600), 260, .1, .5, "sawtooth", 900); tone(amb, t + .55, 620, 380, .28, .5, "sawtooth", 1100); },
+    chick(t) { for (let i = 0; i < 3; i++) tone(amb, t + i * .16, 2700, 3900, .07, .08, "triangle"); },
+    rooster(t) { [[520,700,.16,0],[760,900,.14,.2],[900,1000,.18,.38],[1050,560,.75,.6]].forEach(n => tone(amb, t + n[3], n[0], n[1], n[2], .4, "sawtooth", 1300)); }
+  };
+  const SCENE = {
+    home: {bird:.03, bubble:.02, hen:.012, chick:.008, rooster:.003},
+    plant:{bird:.07},
+    fish: {bubble:.16, splash:.035},
+    farm: {hen:.055, chick:.06, rooster:.008, bird:.01},
+    team: {bird:.025}
+  };
+  const BEDS = {home:{water:.12, wind:.09}, plant:{wind:.3}, fish:{water:.4}, farm:{wind:.08}, team:{wind:.08}};
+  function mix() {
+    if (!ac) return;
+    const t = ac.currentTime, danger = alarms.gas || alarms.temp || Date.now() < testUntil;
+    amb.gain.setTargetAtTime(on ? (danger ? .2 : 1) : 0, t, .08);
+    const v = {water:0, wind:0, ...BEDS[page]};
+    v.fan = data.fan && online && (page === "farm" || page === "home") ? (page === "farm" ? .7 : .25) : 0;
+    v.pump = data.pump && online && page !== "team" ? .25 : 0;
+    for (const k in beds) beds[k].gain.setTargetAtTime(v[k], t, .4);
+  }
+  function tick() {
+    if (!ac || ac.state !== "running") return;
+    mix();
+    const t = ac.currentTime;
+    if (on) for (const [name, p] of Object.entries(SCENE[page])) if (Math.random() < p) FX[name](t + rnd(0,.2));
+    const test = Date.now() < testUntil, gas = alarms.gas || test, temp = alarms.temp || test;
+    if ((gas || temp) && t > nextAlarm - .5) {
+      let s = Math.max(t, nextAlarm);
+      if (gas) { for (let i = 0; i < 6; i++) tone(alm, s + i * .18, i % 2 ? 700 : 1050, i % 2 ? 700 : 1050, .16, .35, "square"); s += 1.2; }
+      if (temp) { for (let i = 0; i < 2; i++) tone(alm, s + i * .5, 500, 1500, .45, .4, "sawtooth"); s += 1.15; }
+      nextAlarm = s;
+    }
+  }
+  return {
+    start, mix,
+    set(v) { on = v; store.set("agroSound", v ? "1" : "0"); start(); mix(); },
+    get on() { return on; },
+    get ready() { return !!ac && ac.state === "running"; },
+    alarm(gas, temp) { alarms = {gas, temp}; },
+    test() { start(); testUntil = Date.now() + 3000; },
+    pop() { if (on && ac) tone(amb, ac.currentTime, 500, 950, .09, .25); }
+  };
+})();
+
+function paintSound() {
+  $("soundBtn").textContent = snd.on ? "🔊 Sound on" : "🔇 Sound off";
+  $("soundBtn").setAttribute("aria-pressed", snd.on);
+}
+$("soundBtn").onclick = () => { snd.set(!snd.on); paintSound(); };
+function enter(v) { snd.set(v); paintSound(); $("gate").style.display = "none"; scrollTo(0, 0); }
+$("enterOn").onclick = () => enter(true);
+$("enterOff").onclick = () => enter(false);
+$("test").onclick = () => snd.test();
+addEventListener("pointerdown", () => { if ($("gate").style.display === "none") snd.start(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("gate").style.display === "none") snd.start(); });
+
+// ===== 3D SCENES =====
+const views = {};
+if (window.THREE) {
+  const T = THREE;
+  const mat = (c, extra) => new T.MeshStandardMaterial({color:c, roughness:.65, ...extra});
+  const add = (parent, geo, color, x = 0, y = 0, z = 0, extra) => {
+    const m = new T.Mesh(geo, color.isMaterial ? color : mat(color, extra));
+    m.position.set(x, y, z); parent.add(m); return m;
+  };
+  const group = (parent, x = 0, y = 0, z = 0) => { const g = new T.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  const ball = r => new T.SphereGeometry(r, 20, 16);
+  const box = (x, y, z) => new T.BoxGeometry(x, y, z);
+  const cyl = (a, b, h, n = 16) => new T.CylinderGeometry(a, b, h, n);
+  const cone = (r, h, n = 16) => new T.ConeGeometry(r, h, n);
+
+  function ground(g, r, color = 0x4fae3a) {
+    add(g, cyl(r, r, .3, 48), color, 0, -.15, 0);
+    add(g, cyl(r, r * .65, 1, 48), 0x8a5a33, 0, -.8, 0);
+  }
+  function tree(g, x, z, s, ups) {
+    const t = group(g, x, 0, z); t.scale.setScalar(s);
+    add(t, cyl(.16, .26, 1.4), 0x7a4a28, 0, .7, 0);
+    const crown = group(t, 0, 1.5, 0);
+    [[0,.3,0,.75,0x2f9e44],[-.55,0,.1,.5,0x40c057],[.55,.05,-.1,.55,0x51cf66],[0,.9,0,.45,0x69db7c]].forEach(a => add(crown, ball(a[3]), a[4], a[0], a[1], a[2], {flatShading:true}));
+    for (let i = 0; i < 9; i++) add(crown, ball(.08), 0xff4d4d, Math.cos(i * 2.4) * .68, .1 + (i % 3) * .27, Math.sin(i * 2.4) * .68);
+    ups.push(n => { crown.rotation.z = Math.sin(n * 1.3 + x) * .05; });
+  }
+  function fish(g, color, radius, y, speed, phase, ups, yOf) {
+    const f = group(g);
+    add(f, ball(.26), color).scale.set(1.5, .85, .6);
+    const tail = group(f, -.36, 0, 0);
+    const fin = add(tail, cone(.22, .36, 4), color, -.14, 0, 0); fin.rotation.z = -Math.PI / 2; fin.scale.z = .3;
+    add(f, cone(.11, .24, 4), color, 0, .25, 0).scale.z = .3;
+    for (const s of [1,-1]) { add(f, ball(.055), 0xffffff, .24, .06, .12 * s); add(f, ball(.028), 0x111111, .28, .06, .16 * s); }
+    ups.push(n => {
+      const a = n * speed + phase;
+      f.position.set(Math.cos(a) * radius, (yOf ? yOf(y) : y) + Math.sin(n * 2 + phase) * .08, Math.sin(a) * radius * .5);
+      f.rotation.y = Math.atan2(-Math.cos(a) * .5, -Math.sin(a));
+      tail.rotation.y = Math.sin(n * 10 + phase) * .5;
+    });
+  }
+  function hen(g, x, z, color, s, ups, phase) {
+    const h = group(g, x, 0, z), b = group(h); b.scale.setScalar(s);
+    add(b, ball(.34), color, 0, .5, 0).scale.set(1.25, 1, 1);
+    add(b, cone(.2, .45, 6), color, -.42, .7, 0).rotation.z = .9;
+    const head = group(b, .34, .78, 0);
+    add(head, ball(.18), color, 0, .1, 0);
+    add(head, cone(.07, .18, 8), 0xff9f1c, .23, .08, 0).rotation.z = -Math.PI / 2;
+    add(head, ball(.07), 0xe63946, 0, .3, 0); add(head, ball(.055), 0xe63946, .14, -.02, 0);
+    for (const sd of [1,-1]) { add(head, ball(.03), 0x111111, .11, .15, .14 * sd); add(b, cyl(.025, .025, .25), 0xff9f1c, .02, .12, .13 * sd); }
+    ups.push(n => {
+      const a = n * .5 + phase;
+      h.position.set(x + Math.sin(a) * .55, Math.abs(Math.sin(n * 6 + phase)) * .04, z);
+      h.rotation.y = Math.cos(a) > 0 ? 0 : Math.PI;
+      head.rotation.z = -Math.max(0, Math.sin(n * 2 + phase * 3)) * .7;
+    });
+  }
+  function coop(g, x, z, s, ups) {
+    const c = group(g, x, 0, z); c.scale.setScalar(s);
+    add(c, box(1.8, 1.2, 1.4), 0xd9480f, 0, .6, 0);
+    const roof = add(c, cone(1.45, .9, 4), 0x862e9c, 0, 1.65, 0); roof.rotation.y = Math.PI / 4;
+    add(c, box(.5, .8, .06), 0x3b2414, -.4, .4, .71);
+    add(c, cyl(.38, .38, .08, 24), 0x1b2a36, .42, .7, .72).rotation.x = Math.PI / 2;
+    const fan = group(c, .42, .7, .8);
+    for (let i = 0; i < 4; i++) { const p = group(fan); p.rotation.z = i * Math.PI / 2; add(p, box(.11, .3, .03), 0x8ee3ff, 0, .17, 0); }
+    ups.push((n, dt) => { if (data.fan && online) fan.rotation.z -= dt * 14; });
+  }
+  function plant(g, x, z, s, ups, phase) {
+    const p = group(g, x, 0, z), leafMat = mat(0x51cf66); p.scale.setScalar(s);
+    add(p, cyl(.04, .06, .9), 0x2b8a3e, 0, .45, 0);
+    const leaves = [];
+    for (let i = 0; i < 6; i++) {
+      const pivot = group(p, 0, .3 + i * .12, 0); pivot.rotation.y = i * 2.3;
+      add(pivot, ball(.24), leafMat, .25, 0, 0).scale.set(1.2, .16, .6); leaves.push(pivot);
+    }
+    add(p, ball(.13), 0xffd23f, 0, .98, 0);
+    ups.push(n => {
+      const dry = online && data.soil < 30;
+      leafMat.color.setHex(dry ? 0xc8a23a : 0x51cf66);
+      leaves.forEach((l, i) => l.rotation.z = (dry ? -.5 : .35) + Math.sin(n * 2 + phase + i) * .06);
+      p.rotation.z = Math.sin(n + phase) * .04;
+    });
+  }
+  function drops(g, x, y, z, fall, ups) {
+    const list = Array.from({length:24}, (_, i) => add(g, ball(.05), 0x74c0fc, x, y, z, {emissive:0x1c7ed6}));
+    ups.push(n => list.forEach((d, i) => {
+      const k = (n * .9 + i / 24) % 1;
+      d.visible = !!data.pump && online;
+      d.position.set(x + Math.sin(i * 7) * .3 * k, y - fall * k * k, z + Math.cos(i * 5) * .3 * k);
+    }));
+  }
+  const BUILD = {
+    home(g, ups) {
+      ground(g, 4.2);
+      tree(g, -2.6, -1.4, 1, ups); tree(g, -3.1, .8, .65, ups);
+      coop(g, .1, -2, 1, ups);
+      add(g, cyl(1.25, 1.25, .1, 40), 0x22b8ff, 1.9, .04, .8, {transparent:true, opacity:.8});
+      const pond = group(g, 1.9, .05, .8);
+      fish(pond, 0xff922b, .75, .15, .9, 0, ups); fish(pond, 0xffd43b, .5, .15, 1.3, 3, ups);
+      add(g, box(2.2, .25, 1.3), 0x6b3f22, -1, .12, 1.4);
+      for (let i = 0; i < 4; i++) plant(g, -1.8 + i * .53, 1.4, .7, ups, i);
+      hen(g, .2, -.4, 0xfff3bf, .8, ups, 0); hen(g, 2.5, -1.1, 0xffffff, .65, ups, 2);
+    },
+    plant(g, ups) {
+      ground(g, 3.6);
+      tree(g, -2.2, -1.2, 1.25, ups); tree(g, 2.5, -1.4, .85, ups);
+      add(g, box(4, .35, 1.8), 0x6b3f22, 0, .17, .5);
+      for (let i = 0; i < 8; i++) plant(g, -1.5 + (i % 4), .15 + Math.floor(i / 4) * .75, 1, ups, i);
+      drops(g, 0, 2.4, .5, 2, ups);
+      for (const [c, ph] of [[0xff6fae,0],[0xffd23f,2.5]]) {
+        const b = group(g), wings = [1,-1].map(s => { const w = group(b); add(w, ball(.14), c, 0, 0, .13 * s).scale.set(1, .1, 1); return w; });
+        ups.push(n => { b.position.set(Math.sin(n * .7 + ph) * 2, 1.7 + Math.sin(n * 2 + ph) * .3, Math.cos(n * .9 + ph)); wings[0].rotation.x = Math.sin(n * 18) * .9; wings[1].rotation.x = -wings[0].rotation.x; });
+      }
+    },
+    fish(g, ups) {
+      let level = .7;
+      const h = () => .25 + level * 2.4;
+      ups.push(() => { level += ((data.waterLevel === undefined ? 70 : Math.min(100, Math.max(0, num(data.waterLevel)))) / 100 - level) * .04; });
+      add(g, box(5.3, .3, 2.8), 0x364fc7, 0, -.15, 0);
+      add(g, box(5, .22, 2.5), 0xe9c46a, 0, .11, 0);
+      const water = add(g, box(5, 1, 2.5), 0x22b8ff, 0, 0, 0, {transparent:true, opacity:.25, depthWrite:false});
+      ups.push(() => { water.scale.y = h(); water.position.y = h() / 2; });
+      const glass = new T.LineSegments(new T.EdgesGeometry(box(5.1, 2.8, 2.6)), new T.LineBasicMaterial({color:0xc5f6fa}));
+      glass.position.y = 1.4; g.add(glass);
+      const yOf = y => .35 + y * (h() - .6);
+      [[0xff922b,1.8,.75,.6,0],[0xffd43b,1.5,.45,-.8,2],[0xff6b9d,1.1,.2,1.1,4],[0x9775fa,1.9,.3,-.5,1],[0x63e6be,.8,.65,.9,5]].forEach(a => fish(g, a[0], a[1], a[2], a[3], a[4], ups, yOf));
+      for (let i = 0; i < 9; i++) {
+        const w = add(g, cone(.1, .5 + (i % 3) * .25, 6), 0x2f9e44, -2.2 + i * .55, .45, i % 2 ? -.85 : .85);
+        ups.push(n => w.rotation.z = Math.sin(n * 1.5 + i) * .18);
+      }
+      const bubbles = Array.from({length:30}, (_, i) => add(g, ball(.035 + (i % 3) * .015), 0xffffff, 0, 0, 0, {transparent:true, opacity:.65}));
+      ups.push(n => bubbles.forEach((b, i) => { const k = (n * (.18 + (i % 5) * .03) + i * .37) % 1; b.position.set(Math.sin(i * 12.9) * 2.2 + Math.sin(n * 3 + i) * .05, .2 + k * (h() - .25), Math.cos(i * 7.3) * .9); }));
+      drops(g, -2, 3.5, 0, 1.5, ups);
+    },
+    farm(g, ups) {
+      ground(g, 3.8, 0x8fbc3b);
+      coop(g, -.7, -1.1, 1.5, ups);
+      tree(g, 2.7, -1.2, .9, ups);
+      for (let i = -5; i <= 5; i++) { add(g, box(.1, .5, .1), 0xf1d3a1, i * .55, .25, 2.4); }
+      add(g, box(5.6, .08, .06), 0xf1d3a1, 0, .38, 2.4);
+      hen(g, -1.6, 1, 0xfff3bf, 1, ups, 0); hen(g, .5, 1.5, 0xffffff, .9, ups, 2); hen(g, 1.8, .4, 0xd9822b, 1, ups, 4);
+      hen(g, -.2, .6, 0xffe066, .45, ups, 1); hen(g, .9, .8, 0xffe066, .4, ups, 5);
+    }
+  };
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const el of document.querySelectorAll("[data-scene]")) {
+    let renderer;
+    try { renderer = new T.WebGLRenderer({antialias:true, alpha:true}); } catch (e) { continue; }
+    const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, .1, 100), world = new T.Group(), ups = [];
+    scene.add(world, new T.HemisphereLight(0xdff6ff, 0x55422a, .95));
+    const sun = new T.DirectionalLight(0xfff0cc, .85); sun.position.set(4, 8, 6); scene.add(sun);
+    BUILD[el.dataset.scene](world, ups);
+    el.prepend(renderer.domElement);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const v = {el, renderer, scene, cam, world, ups, drag:0, down:null, w:0, h:0};
+    const c = renderer.domElement;
+    c.onpointerdown = e => { v.down = e.clientX; c.setPointerCapture(e.pointerId); };
+    c.onpointermove = e => { if (v.down !== null) { v.drag += (e.clientX - v.down) * .01; v.down = e.clientX; } };
+    c.onpointerup = c.onpointercancel = () => v.down = null;
+    views[el.dataset.scene] = v;
+  }
+  let prev = 0;
+  (function loop(ms) {
+    requestAnimationFrame(loop);
+    const n = ms / 1000 || 0, dt = Math.min(.05, n - prev); prev = n;
+    const v = views[page];
+    if (!v) return;
+    const w = v.el.clientWidth, h = v.el.clientHeight;
+    if (w !== v.w || h !== v.h) {
+      v.w = w; v.h = h; v.renderer.setSize(w, h, false); v.cam.aspect = w / h;
+      const d = 10 * Math.max(1, 1.45 / v.cam.aspect);
+      v.cam.position.set(0, d * .48, d); v.cam.lookAt(0, page === "fish" ? 1.3 : .5, 0); v.cam.updateProjectionMatrix();
+    }
+    v.world.rotation.y = v.drag + (still ? 0 : Math.sin(n * .25) * .4);
+    for (const u of v.ups) u(still ? 0 : n, still ? 0 : dt);
+    v.renderer.render(v.scene, v.cam);
+  })(0);
+}
+for (const el of document.querySelectorAll("[data-scene]"))
+  if (!views[el.dataset.scene]) el.innerHTML = `<div class="fallback">${{home:"🏡🌳",plant:"🌱🌳",fish:"🐠🐟",farm:"🐔🐥"}[el.dataset.scene]}</div>`;
+
+// ===== VALUE TILES =====
+function show(k) {
+  const v = data[k];
+  if (v === undefined || v === null) return "—";
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  return v + " " + FIELDS[k][1];
+}
+function fillRows(id, keys) {
+  const box = $(id);
+  if (!box.children.length) box.innerHTML = keys.map(k => `<div class="tile" data-f="${k}"><div class="ring" style="--c:${FIELDS[k][4]};--p:0"><i>${FIELDS[k][2]}</i></div><b></b><span>${FIELDS[k][0]}</span></div>`).join("");
+  for (const t of box.children) {
+    const k = t.dataset.f;
+    t.querySelector("b").textContent = show(k);
+    t.querySelector(".ring").style.setProperty("--p", Math.min(100, Math.max(0, num(data[k]) / FIELDS[k][3] * 100)));
+  }
+}
+document.addEventListener("pointermove", e => {
+  const t = e.target.closest?.(".tile");
+  for (const o of document.querySelectorAll(".tile[style]")) if (o !== t) o.removeAttribute("style");
+  if (!t || e.pointerType !== "mouse") return;
+  const r = t.getBoundingClientRect();
+  t.style.transform = `perspective(500px) rotateY(${((e.clientX - r.left) / r.width - .5) * 22}deg) rotateX(${(.5 - (e.clientY - r.top) / r.height) * 22}deg) scale(1.05)`;
+});
+
+// ----- controls -----
+for (const box of document.querySelectorAll(".controls")) {
+  const only = box.dataset.only;
+  let html = '<button data-k="auto"></button>';
+  if (only !== "fan") html += '<button data-k="pump"></button>';
+  if (only !== "pump") html += '<button data-k="fan"></button>';
+  box.innerHTML = html;
+  box.style.marginTop = "12px";
+}
+function paintControls() {
+  for (const b of document.querySelectorAll(".controls button")) {
+    const k = b.dataset.k;
+    if (k === "auto") {
+      b.textContent = control.auto ? "⚙ Switch to manual" : "🤖 Switch to automatic";
+      b.disabled = false;
+    } else {
+      b.textContent = (k === "pump" ? "🚰 Pump" : "🌀 Fan") + (control[k] ? ": turn off" : ": turn on");
+      b.disabled = control.auto;
+      b.classList.toggle("active", !control.auto && !!control[k]);
+    }
+  }
+}
+document.addEventListener("click", async e => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  snd.pop();
+  const next = {...control, [k]: !control[k]};
+  try {
+    const r = await fetch(FB + "/control.json", {method:"PUT", body:JSON.stringify(next)});
+    if (!r.ok) throw new Error(r.status);
+    control = next;
+    render();
+  } catch (err) {
+    setStatus("Command failed. Check database rules.", "bad");
+  }
+});
+
+// ----- thresholds -----
+const THRESH_KEYS = ["pumpMode","pumpOnLevel","pumpOffLevel","soilStart","soilStop","tempFanOn","tempFanOff","gasHighRaw","gasSafeRaw"];
+function applyThresholdsToUI(th) {
+  if (!th) return;
+  for (const k of THRESH_KEYS) {
+    const el = $("t_" + k);
+    if (el && th[k] !== undefined && th[k] !== null) el.value = th[k];
+  }
+}
+$("saveThresh").onclick = async () => {
+  const payload = {};
+  for (const k of THRESH_KEYS) {
+    const v = Number($("t_" + k).value);
+    if (Number.isFinite(v)) payload[k] = v;
+  }
+  try {
+    const r = await fetch(FB + "/thresholds.json", {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+    if (!r.ok) throw new Error(r.status);
+    $("threshMsg").textContent = " Saved! ESP32 will apply in ~2s.";
+  } catch (e) {
+    $("threshMsg").textContent = " Save failed (check Firebase rules).";
+  }
+};
+
+// ----- charts -----
+if (window.Chart) { Chart.defaults.color = "#e8f4fa"; Chart.defaults.borderColor = "rgba(255,255,255,.14)"; }
+function makeChart(id, type, labels, sets) {
+  if (!window.Chart) return null;
+  return new Chart($(id), {type, data:{labels, datasets:sets}, options:{animation:false, elements:{point:{radius:2}}}});
+}
+const line = (label, color) => ({label, data:[], borderColor:color, backgroundColor:color + "33", fill:true, tension:.35, borderWidth:3});
+const charts = [
+  [makeChart("cTemp", "line", [], [line("Air °C","#ff8a3d"), line("Water °C","#3ecbff")]), ["airTemp","waterTemp"]],
+  [makeChart("cLevel", "line", [], [line("Soil %","#7dff6b"), line("Water level %","#4d8dff"), line("Humidity %","#b89cff")]), ["soil","waterLevel","humidity"]],
+  [makeChart("cGas", "line", [], [line("Gas raw","#ffd23f")]), ["gas"]]
+];
+const bar = makeChart("cNow", "bar", ["Soil","Water","Humidity"], [{label:"Right now (%)", data:[], backgroundColor:["#7dff6b","#4d8dff","#b89cff"], borderRadius:10}]);
+function drawCharts() {
+  const last = rows.slice(-40);
+  for (const [chart, keys] of charts) {
+    if (!chart) continue;
+    chart.data.labels = last.map(r => r.time.slice(11));
+    keys.forEach((k, i) => chart.data.datasets[i].data = last.map(r => r[k] === undefined || r[k] === null ? null : Number(r[k])));
+    chart.update();
+  }
+  if (bar) {
+    bar.data.datasets[0].data = [num(data.soil), num(data.waterLevel), num(data.humidity)];
+    bar.update();
+  }
+}
+
+// ----- log and CSV -----
+function drawLog() {
+  let html = "<tr><th>Time</th>" + KEYS.map(k => `<th>${FIELDS[k][0]}</th>`).join("") + "</tr>";
+  for (const r of rows.slice(-8).reverse())
+    html += `<tr><td>${esc(r.time)}</td>` + KEYS.map(k => `<td>${esc(r[k] ?? "—")}</td>`).join("") + "</tr>";
+  $("log").innerHTML = html;
+  $("count").textContent = rows.length + " records saved in this browser";
+}
+function addRecord() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const r = {time:`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`};
+  for (const k of KEYS) r[k] = data[k];
+  rows.push(r);
+  if (rows.length > 5000) rows.shift();
+  store.set("agroLog", JSON.stringify(rows));
+}
+$("save").onclick = () => {
+  if (!rows.length && Object.keys(data).length) { addRecord(); drawLog(); }
+  let csv = "time," + KEYS.join(",") + "\n";
+  for (const r of rows) {
+    const vals = [r.time, ...KEYS.map(k => (r[k] === undefined || r[k] === null) ? "" : r[k])];
+    csv += vals.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",") + "\n";
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8;"}));
+  a.download = "smart-agro-farm.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+};
+$("clear").onclick = () => { rows = []; store.set("agroLog", "[]"); drawLog(); drawCharts(); };
+
+// ----- screen -----
+let alarmState = {gas:false, temp:false};
+function setStatus(text, cls) { $("status").textContent = text; $("status").className = cls; }
+function render() {
+  fillRows("allRows", KEYS);
+  fillRows("plantRows", ["soil","pump"]);
+  fillRows("fishRows", ["waterTemp","waterLevel","pump"]);
+  fillRows("farmRows", ["airTemp","humidity","gas","fan"]);
+  paintControls();
+
+  if (online) alarmState = {gas:!!data.gasAlert, temp:!!data.tempAlert};
+  snd.alarm(alarmState.gas, alarmState.temp);
+  const warnings = [];
+  if (data.gasAlert || alarmState.gas) warnings.push("🚨 High gas in the poultry house. Open ventilation and check the birds.");
+  if (data.tempAlert || alarmState.temp) warnings.push("🔥 Poultry house is too hot.");
+  if (warnings.length && !online) warnings.push("(Last known data: device is not connected.)");
+  if (warnings.length && !snd.ready) warnings.push("Tap the screen to hear the alarm.");
+  $("alert").textContent = warnings.join(" ");
+  $("alert").style.display = warnings.length ? "block" : "none";
+  document.body.classList.toggle("danger", alarmState.gas || alarmState.temp);
+  snd.mix();
+}
+
+async function poll() {
+  try {
+    const res = await Promise.all([
+      fetch(FB + "/data.json"),
+      fetch(FB + "/control.json"),
+      fetch(FB + "/thresholds.json")
+    ]);
+    if (!res[0].ok || !res[1].ok) throw new Error("denied");
+    data = (await res[0].json()) || {};
+    control = {...control, ...(await res[1].json())};
+    if (!threshLoaded && res[2].ok) {
+      const th = await res[2].json();
+      if (th) applyThresholdsToUI(th);
+      threshLoaded = true;
+    }
+
+    const hasData = Object.keys(data).length > 0;
+    const now = Date.now();
+    // Works whether ESP32 sends NTP epoch ms, millis(), or no ts at all
+    if (data.ts && data.ts > 1600000000000) {
+      online = (now - data.ts) < 20000;
+    } else {
+      online = hasData;
+    }
+
+    const sig = KEYS.map(k => data[k]).join("|");
+    const isNewTs = (data.ts !== undefined && data.ts !== lastTs);
+    if (hasData && (isNewTs || sig !== lastSig || rows.length === 0)) {
+      lastTs = data.ts;
+      lastSig = sig;
+      addRecord();
+      drawLog();
+      drawCharts();
+    }
+    setStatus(online ? "Device online" : "Waiting for ESP32 data", online ? "ok" : "");
+  } catch (e) {
+    online = false;
+    setStatus("Cannot reach Firebase", "bad");
+  }
+  render();
+  setTimeout(poll, 2000);
+}
+
+// ----- pages and team -----
+function route() {
+  const id = location.hash.slice(1);
+  page = ["home","plant","fish","farm","team"].includes(id) ? id : "home";
+  for (const s of document.querySelectorAll("section")) s.classList.toggle("on", s.id === page);
+  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.hash === "#" + page);
+  for (const b of document.querySelectorAll(".bg")) b.classList.toggle("on", b.id === "bg-" + page);
+  drawCharts(); snd.mix(); scrollTo(0, 0);
+}
+$("members").innerHTML = TEAM.map(([name, role, email]) => `<div class="box member"><div class="avatar">${name.split(" ").map(w => w[0]).join("").slice(0,2)}</div><h3>${name}</h3><p>${role}</p><a href="mailto:${email}">${email}</a></div>`).join("");
+
+window.onhashchange = route;
+route(); drawLog(); drawCharts(); render(); poll();
+</script>
+</body>
+</html>
