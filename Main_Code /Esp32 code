@@ -1,0 +1,574 @@
+/*
+  SMART AGRO FARM - ESP32 DevKit V1 (FreeRTOS)
+  Updated:
+    - Water level sensor moved to GPIO27
+    - Both relays (Pump + Fan) controllable via Auto thresholds OR Manual from website
+    - Thresholds synced from Firebase (/smartAgroFarm/thresholds) so user can set them on website
+    - Adds `ts` (timestamp) in Firebase JSON so website live graphs & CSV always detect fresh data
+
+  Libraries (Library Manager):
+    Adafruit SSD1306, Adafruit GFX, DHT sensor library,
+    Adafruit Unified Sensor, OneWire, DallasTemperature
+
+  WIRING
+    OLED SDA/SCL        -> GPIO21 / GPIO22
+    Soil v2 AOUT        -> GPIO34   (power sensor from 3.3V)
+    Water level AOUT    -> GPIO36  (power sensor from 3.3V)
+    DS18B20 data        -> GPIO4    (4.7k resistor to 3.3V)
+    DHT11 data          -> GPIO18
+    MQ135 AOUT          -> GPIO35   (through divider: 10k series, 20k to GND)
+    Relay 1 (pump)      -> GPIO25
+    Relay 2 (fan)       -> GPIO33
+    Buzzer (active)     -> GPIO26
+*/
+
+#include <Wire.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <DHT.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <math.h>
+#include <time.h>
+
+// ================= CHANGE THESE FOR YOUR FARM =================
+const char* WIFI_SSID = "AI";
+const char* WIFI_PASS = "Sky12345";
+const String FB_URL = "";
+
+const int SOIL_DRY_RAW = 3000;     // RAW value in dry air
+const int SOIL_WET_RAW = 1300;     // RAW value in water
+
+const int WATER_EMPTY_RAW = 400;   // RAW with sensor dry
+const int WATER_FULL_RAW  = 2400;  // RAW with water at your full mark
+
+// Default thresholds (can be overridden live from the website via Firebase /thresholds)
+int pumpMode     = 0;              // 0 = relay 1 follows water level, 1 = relay 1 follows soil moisture
+int pumpOnLevel  = 40;             // mode 0: pump ON at or below this %
+int pumpOffLevel = 80;             // mode 0: pump OFF at or above this %
+int soilStart    = 30;             // mode 1: pump ON at or below this %
+int soilStop     = 65;             // mode 1: pump OFF at or above this %
+
+float tempFanOn  = 26.0;           // fan + buzzer ON above this
+float tempFanOff = 25.0;           // fan + buzzer OFF below this
+
+int gasHighRaw   = 2000;           // MQ135 alarm ON (check your clean-air value first)
+int gasSafeRaw   = 1800;           // MQ135 alarm OFF
+
+#define RELAY_ON  HIGH             // use LOW for active-LOW relay modules
+#define RELAY_OFF LOW
+// ==============================================================
+
+#define SOIL_PIN    34
+#define WATER_PIN   36
+#define WTEMP_PIN   4
+#define DHT_PIN     18
+#define MQ_PIN      35
+#define PUMP_PIN    25
+#define FAN_PIN     33
+#define BUZZER_PIN  26
+
+struct Data {
+  int soilRaw, soil, gas, waterRaw, level;
+  float airT, hum, waterT;
+  bool waterFull, pump, fan, gasHigh, hot;
+};
+
+Data shared = {0, 0, 0, 0, 0, NAN, NAN, NAN, true, false, false, false, false};
+portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+
+volatile bool wifiOnline = false;
+volatile bool firebaseOk = false;
+volatile bool manualMode = false;
+volatile bool manualPump = false;
+volatile bool manualFan = false;
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+DHT dht(DHT_PIN, DHT11);
+OneWire oneWire(WTEMP_PIN);
+DallasTemperature waterSensor(&oneWire);
+
+Data readShared() {
+  portENTER_CRITICAL(&lock);
+  Data d = shared;
+  portEXIT_CRITICAL(&lock);
+  return d;
+}
+
+// ---------------------- JSON HELPERS ----------------------
+bool parseJsonInt(const String &body, const char *key, int &out) {
+  String pat = String("\"") + key + "\":";
+  int idx = body.indexOf(pat);
+  if (idx < 0) return false;
+  idx += pat.length();
+  while (idx < body.length() && (body[idx] == ' ' || body[idx] == '"')) idx++;
+  int end = idx;
+  while (end < body.length() && (isDigit(body[end]) || body[end] == '-')) end++;
+  if (end == idx) return false;
+  out = body.substring(idx, end).toInt();
+  return true;
+}
+
+bool parseJsonFloat(const String &body, const char *key, float &out) {
+  String pat = String("\"") + key + "\":";
+  int idx = body.indexOf(pat);
+  if (idx < 0) return false;
+  idx += pat.length();
+  while (idx < body.length() && (body[idx] == ' ' || body[idx] == '"')) idx++;
+  int end = idx;
+  while (end < body.length() && (isDigit(body[end]) || body[end] == '-' || body[end] == '.')) end++;
+  if (end == idx) return false;
+  out = body.substring(idx, end).toFloat();
+  return true;
+}
+
+// ---------------------- SENSOR + CONTROL ----------------------
+int readAverage(int pin) {
+  long total = 0;
+  for (int i = 0; i < 16; i++) {
+    total += analogRead(pin);
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  return total / 16;
+}
+
+void sensorTask(void* p) {
+  Data d = readShared();
+
+  for (;;) {
+    int pMode, pOn, pOff, sStart, sStop, gHigh, gSafe;
+    float tOn, tOff;
+    portENTER_CRITICAL(&lock);
+    pMode  = pumpMode;
+    pOn    = pumpOnLevel;
+    pOff   = pumpOffLevel;
+    sStart = soilStart;
+    sStop  = soilStop;
+    tOn    = tempFanOn;
+    tOff   = tempFanOff;
+    gHigh  = gasHighRaw;
+    gSafe  = gasSafeRaw;
+    portEXIT_CRITICAL(&lock);
+
+    d.soilRaw = readAverage(SOIL_PIN);
+    d.soil = constrain(map(d.soilRaw, SOIL_DRY_RAW, SOIL_WET_RAW, 0, 100), 0, 100);
+    d.gas = readAverage(MQ_PIN);
+    d.airT = dht.readTemperature();
+    d.hum = dht.readHumidity();
+
+    waterSensor.requestTemperatures();
+    float w = waterSensor.getTempCByIndex(0);
+    d.waterT = (w < -100) ? NAN : w;
+
+    d.waterRaw = readAverage(WATER_PIN);
+    d.level = constrain(map(d.waterRaw, WATER_EMPTY_RAW, WATER_FULL_RAW, 0, 100), 0, 100);
+    if (d.level >= pOff) d.waterFull = true;
+    else if (d.level <= pOn) d.waterFull = false;
+
+    // MQ135 needs about 60 s warm-up
+    if (millis() > 60000) {
+      if (d.gas >= gHigh) d.gasHigh = true;
+      else if (d.gas <= gSafe) d.gasHigh = false;
+    }
+
+    if (isnan(d.airT)) d.hot = false;
+    else if (d.airT > tOn) d.hot = true;
+    else if (d.airT < tOff) d.hot = false;
+
+    if (manualMode) {
+      d.pump = manualPump;
+      if (pMode == 0 && d.waterFull) d.pump = false;   // no overflow
+      d.fan = manualFan || d.gasHigh;                  // gas safety
+    } else {
+      if (pMode == 0) {
+        d.pump = !d.waterFull;
+      } else {
+        if (d.soil <= sStart) d.pump = true;
+        else if (d.soil >= sStop) d.pump = false;
+      }
+      d.fan = d.hot || d.gasHigh;
+    }
+
+    digitalWrite(PUMP_PIN, d.pump ? RELAY_ON : RELAY_OFF);
+    digitalWrite(FAN_PIN, d.fan ? RELAY_ON : RELAY_OFF);
+
+    portENTER_CRITICAL(&lock);
+    shared = d;
+    portEXIT_CRITICAL(&lock);
+
+    Serial.printf("SOIL %d%% (%d) GAS %d AIR %.1f HUM %.0f WATER %.1f LEVEL %d%% (%d) PUMP %d FAN %d MODE %s\n",
+                  d.soil, d.soilRaw, d.gas, d.airT, d.hum, d.waterT,
+                  d.level, d.waterRaw, d.pump, d.fan, manualMode ? "MAN" : "AUTO");
+
+    vTaskDelay(pdMS_TO_TICKS(700));
+  }
+}
+
+void buzzerTask(void* p) {
+  for (;;) {
+    Data d = readShared();
+    if (d.gasHigh) {                 // fast beep = gas
+      digitalWrite(BUZZER_PIN, HIGH);
+      vTaskDelay(pdMS_TO_TICKS(150));
+      digitalWrite(BUZZER_PIN, LOW);
+      vTaskDelay(pdMS_TO_TICKS(150));
+    } else if (d.hot) {              // slow beep = high temperature
+      digitalWrite(BUZZER_PIN, HIGH);
+      vTaskDelay(pdMS_TO_TICKS(150));
+      digitalWrite(BUZZER_PIN, LOW);
+      vTaskDelay(pdMS_TO_TICKS(1800));
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(200));
+    }
+  }
+}
+
+// ---------------------- WIFI + FIREBASE -----------------------
+String num(float v) {
+  return isnan(v) ? String("null") : String(v, 1);
+}
+
+String flag(bool v) {
+  return v ? String("true") : String("false");
+}
+
+uint64_t getEpochMs() {
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  if (tv.tv_sec < 100000) return (uint64_t)millis();
+  return (uint64_t)tv.tv_sec * 1000ULL + (tv.tv_usec / 1000ULL);
+}
+
+void netTask(void* p) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setReuse(true);
+  unsigned long lastRetry = 0;
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+  for (;;) {
+    wifiOnline = WiFi.status() == WL_CONNECTED;
+
+    if (!wifiOnline) {
+      firebaseOk = false;
+      manualMode = false;            // offline = automatic
+      if (millis() - lastRetry > 10000) {
+        lastRetry = millis();
+        WiFi.disconnect();
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+      }
+    } else {
+      Data d = readShared();
+      uint64_t ts = getEpochMs();
+      String json = "{\"soil\":" + String(d.soil) +
+                    ",\"soilRaw\":" + String(d.soilRaw) +
+                    ",\"gas\":" + String(d.gas) +
+                    ",\"airTemp\":" + num(d.airT) +
+                    ",\"humidity\":" + num(d.hum) +
+                    ",\"waterTemp\":" + num(d.waterT) +
+                    ",\"waterLevel\":" + String(d.level) +
+                    ",\"waterRaw\":" + String(d.waterRaw) +
+                    ",\"waterFull\":" + flag(d.waterFull) +
+                    ",\"pump\":" + flag(d.pump) +
+                    ",\"fan\":" + flag(d.fan) +
+                    ",\"gasAlert\":" + flag(d.gasHigh) +
+                    ",\"tempAlert\":" + flag(d.hot) +
+                    ",\"ts\":" + String((unsigned long long)ts) + "}";
+
+      http.begin(client, FB_URL + "/data.json");
+      http.addHeader("Content-Type", "application/json");
+      int code = http.PUT(json);
+      firebaseOk = (code == 200);
+      if (!firebaseOk) Serial.printf("Firebase error %d\n", code);
+      http.getString();
+      http.end();
+
+      // manual control from website
+      http.begin(client, FB_URL + "/control.json");
+      if (http.GET() == 200) {
+        String body = http.getString();
+        manualPump = body.indexOf("\"pump\":true") >= 0;
+        manualFan  = body.indexOf("\"fan\":true") >= 0;
+        manualMode = body.indexOf("\"auto\":false") >= 0;
+      } else {
+        manualMode = false;
+      }
+      http.end();
+
+      // live thresholds from website
+      http.begin(client, FB_URL + "/thresholds.json");
+      if (http.GET() == 200) {
+        String body = http.getString();
+        int pMode, pOn, pOff, sStart, sStop, gHigh, gSafe;
+        float tOn, tOff;
+        portENTER_CRITICAL(&lock);
+        if (parseJsonInt(body, "pumpMode", pMode))         pumpMode = constrain(pMode, 0, 1);
+        if (parseJsonInt(body, "pumpOnLevel", pOn))        pumpOnLevel = constrain(pOn, 0, 100);
+        if (parseJsonInt(body, "pumpOffLevel", pOff))      pumpOffLevel = constrain(pOff, 0, 100);
+        if (parseJsonInt(body, "soilStart", sStart))       soilStart = constrain(sStart, 0, 100);
+        if (parseJsonInt(body, "soilStop", sStop))         soilStop = constrain(sStop, 0, 100);
+        if (parseJsonFloat(body, "tempFanOn", tOn))        tempFanOn = tOn;
+        if (parseJsonFloat(body, "tempFanOff", tOff))      tempFanOff = tOff;
+        if (parseJsonInt(body, "gasHighRaw", gHigh))       gasHighRaw = constrain(gHigh, 100, 4095);
+        if (parseJsonInt(body, "gasSafeRaw", gSafe))       gasSafeRaw = constrain(gSafe, 0, 4095);
+        portEXIT_CRITICAL(&lock);
+      }
+      http.end();
+    }
+    vTaskDelay(pdMS_TO_TICKS(2000));
+  }
+}
+
+// ------------------------- GRAPHICS ---------------------------
+void header(const char* title, const Data &d, int t) {
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  if (d.gasHigh && (t / 4) % 2) display.print("GAS ALERT!");
+  else if (d.hot && (t / 4) % 2) display.print("HIGH TEMP!");
+  else display.print(title);
+
+  display.setCursor(86, 0);
+  display.print(wifiOnline ? "ONLINE" : "OFFLINE");
+  display.drawFastHLine(0, 9, 128, WHITE);
+}
+
+int bounce(int t, int span) {
+  int p = t % (2 * span);
+  return p < span ? p : 2 * span - p;
+}
+
+void printValue(float v, int decimals) {
+  if (isnan(v)) display.print("--");
+  else display.print(v, decimals);
+}
+
+void drawLeaf(int x, int y, int side) {
+  display.fillTriangle(x, y, x + 12 * side, y - 9, x + 9 * side, y + 1, WHITE);
+}
+
+void soilPage(const Data &d, int t) {
+  header("PLANT", d, t);
+  display.setTextSize(2);
+  display.setCursor(2, 16);
+  display.print(d.soil);
+  display.print("%");
+  display.setTextSize(1);
+  display.setCursor(2, 36);
+  display.print(d.soil < 30 ? "DRY!" : d.soil < 70 ? "NORMAL" : "WET");
+  display.setCursor(2, 46);
+  display.print("RAW:");
+  display.print(d.soilRaw);
+  display.drawRect(2, 56, 60, 7, WHITE);
+  display.fillRect(2, 56, d.soil * 60 / 100, 7, WHITE);
+
+  int sway = bounce(t / 2, 3) - 1;
+  int droop = d.soil < 30 ? 1 : 0;
+  display.drawLine(98, 50, 98 + sway, 20 + droop * 6, WHITE);
+  for (int i = 0; i < 3; i++) {
+    int y = 26 + i * 8;
+    int tipY = y + droop * 10;
+    drawLeaf(98, tipY, 1);
+    drawLeaf(98, tipY, -1);
+  }
+  display.fillRect(82, 50, 33, 4, WHITE);
+  display.fillTriangle(85, 54, 112, 54, 107, 63, WHITE);
+  display.fillTriangle(85, 54, 90, 63, 107, 63, WHITE);
+
+  if (d.pump) {
+    for (int i = 0; i < 3; i++) {
+      int y = 14 + (t * 3 + i * 11) % 34;
+      display.fillCircle(72 + i * 4, y, 1, WHITE);
+    }
+  }
+}
+
+void drawFish(int x, int y, bool right) {
+  int s = right ? 1 : -1;
+  display.fillRoundRect(x - 5, y - 3, 11, 7, 3, WHITE);
+  display.fillTriangle(x - 4 * s, y, x - 10 * s, y - 4, x - 10 * s, y + 4, WHITE);
+  display.drawPixel(x + 3 * s, y - 1, BLACK);
+}
+
+void fishPage(const Data &d, int t) {
+  header("FISH TANK", d, t);
+  int top = 58 - d.level * 41 / 100;
+  int depth = 61 - top;
+
+  display.drawRect(0, 12, 76, 52, WHITE);
+  for (int x = 1; x < 75; x++) {
+    int y = top + (int)(2 * sin((x + t * 3) * 0.2));
+    display.drawPixel(x, y, WHITE);
+  }
+
+  for (int i = 0; i < 3; i++) {
+    int span = 52;
+    int step = t * (i + 1) + i * 30;
+    int x = 12 + bounce(step, span);
+    bool right = (step % (2 * span)) < span;
+    int y = min(58, top + 6 + i * max(0, depth - 10) / 2);
+    drawFish(x, y, right);
+  }
+
+  for (int i = 0; i < 3; i++) {
+    int y = 61 - (t * 2 + i * 13) % max(1, depth);
+    display.drawCircle(16 + i * 22, y, 1, WHITE);
+  }
+  for (int x = 6; x < 72; x += 16) {
+    int sway = bounce(t / 3 + x, 4) - 2;
+    display.drawLine(x, 62, x + sway, 54, WHITE);
+  }
+
+  display.setCursor(80, 13);
+  display.print("W.Temp:");
+  display.setCursor(80, 23);
+  printValue(d.waterT, 1);
+  display.print("C");
+  display.setCursor(80, 37);
+  display.print("W.Level:");
+  display.setCursor(80, 47);
+  display.print(d.level);
+  display.print("%");
+  display.setCursor(80, 56);
+  if (d.pump) display.print("PUMP ON");
+}
+
+void drawChicken(int x, int y, int dir, bool peck, int step) {
+  display.fillCircle(x, y, 5, WHITE);
+  display.fillTriangle(x - 4 * dir, y - 1, x - 9 * dir, y - 6, x - 3 * dir, y - 5, WHITE);
+  int hx = x + 6 * dir;
+  int hy = peck ? y + 5 : y - 6;
+  display.fillCircle(hx, hy, 3, WHITE);
+  display.drawPixel(hx + dir, hy - 1, BLACK);
+  display.fillTriangle(hx + 3 * dir, hy - 1, hx + 6 * dir, hy + 1, hx + 3 * dir, hy + 2, WHITE);
+  display.drawPixel(hx, hy - 4, WHITE);
+  int move = peck ? 0 : (step % 2) * 2;
+  display.drawLine(x - 2, y + 5, x - 3 + move, y + 9, WHITE);
+  display.drawLine(x + 2, y + 5, x + 3 - move, y + 9, WHITE);
+}
+
+void poultryPage(const Data &d, int t) {
+  header("POULTRY", d, t);
+  display.setCursor(0, 12);
+  display.print("T:");
+  printValue(d.airT, 0);
+  display.print("C H:");
+  printValue(d.hum, 0);
+  display.print("% G:");
+  display.print(d.gas);
+
+  display.fillTriangle(0, 34, 14, 22, 28, 34, WHITE);
+  display.drawRect(2, 34, 25, 24, WHITE);
+  display.drawRect(9, 44, 10, 14, WHITE);
+  display.drawFastHLine(0, 63, 128, WHITE);
+
+  int step = t / 2;
+  int x1 = 40 + bounce(step, 35);
+  int dir1 = (step % 70) < 35 ? 1 : -1;
+  drawChicken(x1, 42, dir1, false, t / 2);
+
+  drawChicken(88, 53, 1, (t / 5) % 2, t);
+  drawChicken(120, 53, -1, (t / 7) % 2, t);
+  display.fillRect(99, 60, 11, 3, WHITE);
+  for (int i = 0; i < 4; i++) display.drawPixel(100 + i * 3, 58, WHITE);
+
+  if (d.fan) {
+    float a = t * 0.7;
+    int dx = 6 * cos(a);
+    int dy = 6 * sin(a);
+    display.drawCircle(118, 29, 8, WHITE);
+    display.drawLine(118 - dx, 29 - dy, 118 + dx, 29 + dy, WHITE);
+    display.drawLine(118 + dy, 29 - dx, 118 - dy, 29 + dx, WHITE);
+  }
+}
+
+void statusPage(const Data &d, int t) {
+  header("SYSTEM", d, t);
+  display.setCursor(0, 12);
+  display.printf("SOIL:%d%%  GAS:%d\n", d.soil, d.gas);
+  display.print("AIR:");
+  printValue(d.airT, 1);
+  display.print("  WTR:");
+  printValue(d.waterT, 1);
+  display.printf("\nLEVEL:%d%% (G27)\n", d.level);
+  display.printf("PUMP:%s  FAN:%s\n", d.pump ? "ON" : "OFF", d.fan ? "ON" : "OFF");
+  display.printf("MODE:%s\n", manualMode ? "MANUAL" : "AUTO");
+  display.printf("CLOUD:%s\n", firebaseOk ? "SENDING" : "NO DATA");
+}
+
+void splash() {
+  for (int r = 2; r <= 30; r += 4) {
+    display.clearDisplay();
+    display.drawCircle(64, 24, r, WHITE);
+    display.display();
+    delay(50);
+  }
+  display.clearDisplay();
+  display.drawCircle(64, 24, 23, WHITE);
+  display.fillTriangle(48, 24, 64, 9, 80, 24, WHITE);
+  display.fillRect(52, 24, 25, 16, WHITE);
+  display.fillRect(60, 29, 9, 11, BLACK);
+  drawLeaf(34, 36, 1);
+  display.drawLine(34, 36, 34, 46, WHITE);
+  drawFish(96, 36, false);
+  display.setTextColor(WHITE);
+  display.setCursor(19, 54);
+  display.print("SMART AGRO FARM");
+  display.display();
+  delay(2500);
+}
+
+void displayTask(void* p) {
+  int t = 0;
+  for (;;) {
+    Data d = readShared();
+    display.clearDisplay();
+    int page = (millis() / 6000) % 4;
+    if (page == 0) soilPage(d, t);
+    else if (page == 1) fishPage(d, t);
+    else if (page == 2) poultryPage(d, t);
+    else statusPage(d, t);
+    display.display();
+    t++;
+    vTaskDelay(pdMS_TO_TICKS(80));
+  }
+}
+
+// --------------------------- SETUP ----------------------------
+void setup() {
+  Serial.begin(115200);
+
+  digitalWrite(PUMP_PIN, RELAY_OFF);
+  digitalWrite(FAN_PIN, RELAY_OFF);
+  pinMode(PUMP_PIN, OUTPUT);
+  pinMode(FAN_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  analogReadResolution(12);
+  analogSetPinAttenuation(WATER_PIN, ADC_11db);
+
+  dht.begin();
+  waterSensor.begin();
+  Wire.begin(21, 22);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("OLED not found - farm control still runs");
+  } else {
+    display.setTextColor(WHITE);
+    splash();
+    xTaskCreatePinnedToCore(displayTask, "display", 4096, NULL, 1, NULL, 1);
+  }
+
+  xTaskCreatePinnedToCore(sensorTask, "sensor", 4096, NULL, 2, NULL, 1);
+  xTaskCreatePinnedToCore(buzzerTask, "buzzer", 2048, NULL, 1, NULL, 1);
+  xTaskCreatePinnedToCore(netTask, "net", 10240, NULL, 1, NULL, 0);
+}
+
+void loop() {
+  vTaskDelete(NULL);
+}
