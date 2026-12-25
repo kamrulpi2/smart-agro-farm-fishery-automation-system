@@ -2,6 +2,8 @@
 
 Link:https://smartagrof.netlify.app/
 <img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/19044c59-10e8-4045-8108-7745f3ee3cec" />
+<img width="1152" height="864" alt="Gemini_Generated_Image_4fc749c378291c7e" src="https://github.com/user-attachments/assets/6aef3b10-349c-4df6-bfa7-dd13dcf9d28f" />
+
 
 
 An IoT-based Smart Agro Farm monitoring and automation system built on the ESP32 DevKit V1 using FreeRTOS, an animated 0.96" SSD1306 OLED display, Firebase Realtime Database, and a responsive 3D web dashboard (index.html).
