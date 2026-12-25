@@ -177,7 +177,7 @@ body.danger::after{content:"";position:fixed;inset:0;z-index:15;pointer-events:n
 
 <script>
 // ===== CHANGE HERE =====
-const FB = "https://iotlabfinal-271f9-default-rtdb.firebaseio.com/smartAgroFarm";
+const FB = "https://";
 const TEAM = [
   ["Member One", "Team leader and hardware", "member1@example.com"],
   ["Member Two", "ESP32 programming", "member2@example.com"],
