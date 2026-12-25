@@ -1,6 +1,8 @@
 🌱 Smart Agro Farm (ESP32 + FreeRTOS + Firebase)
 
 Link:https://smartagrof.netlify.app/
+<img width="1084" height="938" alt="Smart_Agro_Farm_OLED_pages" src="https://github.com/user-attachments/assets/c333d828-d2eb-4050-b81a-3de058e4780a" />
+
 <img width="1877" height="885" alt="Screenshot 2026-12-26 004903" src="https://github.com/user-attachments/assets/19044c59-10e8-4045-8108-7745f3ee3cec" />
 <img width="1152" height="864" alt="Gemini_Generated_Image_4fc749c378291c7e" src="https://github.com/user-attachments/assets/6aef3b10-349c-4df6-bfa7-dd13dcf9d28f" />
 
